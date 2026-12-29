@@ -1,0 +1,308 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+  schemas   = ["dehqonx"]
+}
+
+enum UserRole {
+  FARMER
+  PROVIDER
+  ADMIN
+
+  @@schema("dehqonx")
+  @@map("user_role")
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+
+  @@schema("dehqonx")
+  @@map("user_status")
+}
+
+enum ProviderStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@schema("dehqonx")
+  @@map("provider_status")
+}
+
+enum ServiceStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  HIDDEN
+
+  @@schema("dehqonx")
+  @@map("service_status")
+}
+
+enum OrderStatus {
+  NEW
+  PENDING
+  CONFIRMED
+  REJECTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+
+  @@schema("dehqonx")
+  @@map("order_status")
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+
+  @@schema("dehqonx")
+  @@map("complaint_status")
+}
+
+model Region {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  districts District[]
+
+  @@schema("dehqonx")
+  @@map("regions")
+}
+
+model District {
+  id        Int       @id @default(autoincrement())
+  regionId  Int       @map("region_id")
+  name      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  region    Region    @relation(fields: [regionId], references: [id], onDelete: Cascade)
+  users     User[]
+  services  Service[]
+
+  @@unique([regionId, name])
+  @@index([regionId])
+  @@schema("dehqonx")
+  @@map("districts")
+}
+
+model ServiceCategory {
+  id       Int       @id @default(autoincrement())
+  slug     String    @unique
+  nameUz   String    @map("name_uz")
+  nameRu   String?   @map("name_ru")
+  isActive Boolean   @default(true) @map("is_active")
+  services Service[]
+
+  @@schema("dehqonx")
+  @@map("service_categories")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String?    @unique
+  phone        String?    @unique
+  passwordHash String     @map("password_hash")
+  role         UserRole
+  status       UserStatus @default(ACTIVE)
+  districtId   Int?       @map("district_id")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  district        District?            @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  profile         UserProfile?
+  provider        ServiceProvider?
+  sessions        Session[]
+  orders          Order[]              @relation("FarmerOrders")
+  reviews         Review[]             @relation("ReviewAuthor")
+  notifications   Notification[]
+  complaints      Complaint[]          @relation("ComplaintAuthor")
+  statusChanges   OrderStatusHistory[]
+
+  @@index([role])
+  @@index([status])
+  @@index([districtId])
+  @@schema("dehqonx")
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  userAgent String?  @map("user_agent")
+  ip        Unsupported("inet")?
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@schema("dehqonx")
+  @@map("sessions")
+}
+
+model UserProfile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  fullName  String   @map("full_name")
+  avatarUrl String?  @map("avatar_url")
+  bio       String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@schema("dehqonx")
+  @@map("user_profiles")
+}
+
+model ServiceProvider {
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @unique @map("user_id") @db.Uuid
+  businessName String         @map("business_name")
+  description  String?
+  status       ProviderStatus @default(PENDING)
+  ratingAvg    Decimal        @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  ratingCount  Int            @default(0) @map("rating_count")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  services     Service[]
+
+  @@index([status])
+  @@schema("dehqonx")
+  @@map("service_providers")
+}
+
+model Service {
+  id          String          @id @default(uuid()) @db.Uuid
+  providerId  String          @map("provider_id") @db.Uuid
+  categoryId  Int             @map("category_id")
+  districtId  Int             @map("district_id")
+  title       String
+  description String
+  imageUrl    String?         @map("image_url")
+  priceAmount Decimal         @map("price_amount") @db.Decimal(12, 2)
+  priceUnit   String          @map("price_unit")
+  status      ServiceStatus   @default(PENDING)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  provider    ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  category    ServiceCategory @relation(fields: [categoryId], references: [id])
+  district    District        @relation(fields: [districtId], references: [id])
+  orders      Order[]
+  reviews     Review[]
+  complaints  Complaint[]
+
+  @@index([categoryId, status], map: "services_category_status_idx")
+  @@index([districtId])
+  @@index([priceAmount])
+  @@index([providerId])
+  @@schema("dehqonx")
+  @@map("services")
+}
+
+model Order {
+  id            String      @id @default(uuid()) @db.Uuid
+  serviceId     String      @map("service_id") @db.Uuid
+  farmerId      String      @map("farmer_id") @db.Uuid
+  quantity      Decimal     @db.Decimal(10, 2)
+  fieldAreaNote String?     @map("field_area_note")
+  scheduledAt   DateTime?   @map("scheduled_at") @db.Timestamptz(6)
+  note          String?
+  status        OrderStatus @default(NEW)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  service       Service     @relation(fields: [serviceId], references: [id])
+  farmer        User        @relation("FarmerOrders", fields: [farmerId], references: [id])
+  history       OrderStatusHistory[]
+  review        Review?
+  complaints    Complaint[]
+
+  @@index([farmerId, status])
+  @@index([serviceId, status])
+  @@schema("dehqonx")
+  @@map("orders")
+}
+
+model OrderStatusHistory {
+  id          String       @id @default(uuid()) @db.Uuid
+  orderId     String       @map("order_id") @db.Uuid
+  fromStatus  OrderStatus? @map("from_status")
+  toStatus    OrderStatus  @map("to_status")
+  changedById String       @map("changed_by_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy   User         @relation(fields: [changedById], references: [id])
+
+  @@index([orderId])
+  @@schema("dehqonx")
+  @@map("order_status_history")
+}
+
+model Review {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @unique @map("order_id") @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  rating    Int      @db.SmallInt
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  service   Service  @relation(fields: [serviceId], references: [id])
+  author    User     @relation("ReviewAuthor", fields: [authorId], references: [id])
+
+  @@index([serviceId])
+  @@schema("dehqonx")
+  @@map("reviews")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String
+  body      String
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@schema("dehqonx")
+  @@map("notifications")
+}
+
+model Complaint {
+  id         String          @id @default(uuid()) @db.Uuid
+  authorId   String          @map("author_id") @db.Uuid
+  serviceId  String?         @map("service_id") @db.Uuid
+  orderId    String?         @map("order_id") @db.Uuid
+  reason     String
+  status     ComplaintStatus @default(OPEN)
+  resolution String?
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  author     User            @relation("ComplaintAuthor", fields: [authorId], references: [id])
+  service    Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  order      Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@schema("dehqonx")
+  @@map("complaints")
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@schema("dehqonx")
+  @@map("platform_settings")
+}

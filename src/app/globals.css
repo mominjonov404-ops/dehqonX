@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #f5f4ec;
+  color: #123b2a;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dx-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .dx-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px -12px rgba(18, 59, 42, 0.25);
+  }
+}
